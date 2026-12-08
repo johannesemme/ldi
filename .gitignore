@@ -35,3 +35,7 @@ data/raw_text/**
 # Not published yet
 docs/
 AGENTS.md
+
+# Private documents (the user's own, contain personal data): never commit,
+# even if a rule above would include them.
+**/private_*
