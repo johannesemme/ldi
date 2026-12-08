@@ -21,8 +21,9 @@ Decided in ADR 0002, based on the pilot in `src/experiments/extraction_pilot/`. 
 
 | Formats | Tool |
 |---|---|
-| PDF, JPG, PNG | Marker 2.2.1, defaults |
+| PDF, JPG, PNG | Marker 2.2.1, defaults plus `--keep_headers_footers` |
 | HTML, DOC, DOCX | MinerU 4.4.0, flash tier (local only) |
+| One PDF that crashes Marker | MinerU 4.4.0, standard tier |
 
 Run with `src/extract_text.py` (see its docstring). Each run appends to `extraction_log.tsv` in this folder: date, tool, file, status, seconds, characters.
 

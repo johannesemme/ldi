@@ -48,7 +48,11 @@ OVERRIDES = {
 def run_marker(src: Path) -> str:
     with tempfile.TemporaryDirectory() as tmp:
         subprocess.run(
-            ["marker_single", str(src), "--output_dir", tmp, "--output_format", "markdown"],
+            # --keep_headers_footers: by default Marker drops text it classifies as running
+            # headers/footers, which in the spot-check included key amounts (property
+            # valuation), ticket numbers and invoice bank details. See ADR 0002.
+            ["marker_single", str(src), "--output_dir", tmp, "--output_format", "markdown",
+             "--keep_headers_footers"],
             check=True, capture_output=True, text=True,
         )
         mds = list(Path(tmp).rglob("*.md"))
