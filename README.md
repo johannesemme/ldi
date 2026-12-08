@@ -32,6 +32,24 @@ The initial focus is:
 
 Experiments will primarily run on a Mac mini M4 with 16 GB RAM, using [Ollama](https://ollama.com) to host the local models.
 
+## Repository layout
+
+```
+ldi/
+├── data/raw/<category>/       # Danish household documents (not committed) + SOURCES.md per category
+├── data/raw/manifest.csv      # Every document: source URL, publisher, licence, SHA-256
+├── data/raw_text/<category>/  # Extracted text, 1:1 with data/raw (not committed)
+└── pyproject.toml
+```
+
+The documents and their extracted text are not committed, because most have no licence that allows redistribution. To replicate the dataset, download each file from the URL in `data/raw/manifest.csv` and check it against the SHA-256 checksum. Publishers sometimes move or update files, so a link may break or serve a newer version.
+
+## Setup
+
+```sh
+uv sync
+```
+
 ## Status
 
 Early stage. Architecture and implementation have not been decided yet.

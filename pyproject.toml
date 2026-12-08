@@ -1,0 +1,7 @@
+[project]
+name = "ldi"
+version = "0.1.0"
+description = "Local Document Intelligence: how close can local LLMs get to Claude Sonnet on Danish household documents?"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = []

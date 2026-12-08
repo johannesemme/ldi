@@ -1,0 +1,22 @@
+# Sources – tax & public authority documents
+
+| File | Document type | Publisher | Source URL | Accessed (2026-12-08) | Populated or template | License / terms | Notes |
+|---|---|---|---|---|---|---|---|
+| skat_brev_restskat_2022_paamindelse.html | SKAT letter: reminder to pay restskat for 2022 | Skattestyrelsen (skat.dk) | https://skat.dk/breve/du-har-en-restskat-for-2022-du-snart-skal-betale | 2026-12-08 | Template (real letter text with placeholder name `@@Fornavn Efternavn@@`; real dates/deadlines) | No explicit license found on skat.dk; public authority text | Saved as the full HTML page. The letter body follows the "Breve" breadcrumb, so site navigation needs stripping. |
+| skat_brev_betalingsaftale_bekraeftelse.html | SKAT letter: confirmation of a payment agreement (betalingsaftale) | Skattestyrelsen | https://skat.dk/breve/du-har-nu-en-betalingsaftale | 2026-12-08 | Template (placeholders such as `[FORDRINGSTYPE]`, `[BELØB]`, `[DATO]`) | No explicit license found | Good for testing extraction when fields are empty |
+| skat_brev_forslag_ny_aarsopgoerelse.html | SKAT letter: proposal for a new (corrected) årsopgørelse | Skattestyrelsen | https://skat.dk/breve/du-faar-et-forslag-til-en-ny-aarsopgoerelse | 2026-12-08 | Template (placeholder name/year) | No explicit license found | Explains restskat / overskydende skat and how to object |
+| skat_brev_oplysningsskema_skattetillaeg_frist.html | SKAT letter: file the oplysningsskema before 1 July or pay skattetillæg | Skattestyrelsen | https://skat.dk/breve/indtast-dine-skatteoplysninger-nu-og-undgaa-skattetillaeg | 2026-12-08 | Template (placeholders `xxxx yyyy`, `@@land@@`) | No explicit license found | Has a deadline, the 200 kr/day penalty and step-by-step instructions |
+| skat_brev_tjek_oplysninger_aarsopgoerelse.html | SKAT letter: check the information for your årsopgørelse (servicemeddelelse) | Skattestyrelsen | https://skat.dk/breve/tjek-oplysningerne-til-din-aarsopgoerelse | 2026-12-08 | Template (placeholder name) | No explicit license found | The page links to about 100 other skat.dk/breve letters if more are needed |
+| skat_oplysningsskema_04003_2024_blank.pdf | SKAT oplysningsskema (form 04.003) for income year 2024 | Skattestyrelsen | https://skat.dk/media/hucjkv1h/04003_juli2025-t.pdf | 2026-12-08 | Blank official form (template) | No explicit license found | 4 pages, with rubrik numbers and guidance. This is the paper equivalent of the årsopgørelse/selvangivelse. |
+| udbetalingdanmark_boligstoette_aarsopgoerelse_indlaeg_2016.pdf | Udbetaling Danmark insert explaining the annual boligstøtte settlement letter | Udbetaling Danmark (via borger.dk) | https://www.borger.dk/-/media/4553D926210A44F2854A421B23ECD575.ashx | 2026-12-08 | Informational leaflet (generic, with a worked example) | No explicit license found | 2 pages. Covers repayment, the 250 kr threshold and the pensioner example. |
+
+## Hard to find
+
+- **Populated SKAT årsopgørelse / forskudsopgørelse examples**: no official "sådan læser du din årsopgørelse" PDF with a fictitious person exists publicly. Real ones sit behind TastSelv/MitID. skat.dk school material (Skat på skoleskemaet) is web-only. One teaching-package PDF downloaded as 0 pages. Only blank forms and letter templates were usable.
+- **Real restskat letters, Udbetaling Danmark decision letters (børne- og ungeydelse, boligstøtte, folkepension)**: sent only via Digital Post. No public sample PDFs were found, only explanatory leaflets and anonymised Ankestyrelsen rulings.
+- **Gældsstyrelsen letters (modregning, lønindeholdelse)**: no public sample letters on gaeldst.dk. The Ombudsman reports that reproduce sample letters (admin.ombudsmanden.dk) returned "Access Denied" to automated download, so they were not collected.
+- **Folketinget (ft.dk) bilag that may contain sample letters**: ft.dk sits behind a Cloudflare browser challenge. Not bypassed.
+- **Kommune letters (pladsanvisning/daginstitution offers, ejendomsskattebillet)**: offers now go through digital portals. Københavns Kommune's sample ejendomsskattebillet link is a 404. Ejendomsskattebilletter were discontinued from 2024, when they moved into SKAT's forskuds- and årsopgørelse.
+- **Parking fines (p-afgift)**: only legal guidance and fee schedules were found, no sample afgiftsnota.
+- **Motorstyrelsen registreringsattest**: no sample certificate was found, only correction forms.
+- **Digital Post sample letters**: none found in a downloadable form.
