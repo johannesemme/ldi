@@ -1,0 +1,1 @@
+Skriv et dansk resumé på højst 300 ord. Bevar væsentlige fakta, datoer, beløb, forpligtelser og betingelser. Tilføj ikke oplysninger, der ikke understøttes af det originale dokument.
