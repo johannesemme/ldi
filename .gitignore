@@ -42,3 +42,8 @@ AGENTS.md
 
 # Extraction pilot outputs reproduce document content (incl. a private file)
 src/experiments/*/outputs/
+
+# Model summaries reproduce document content (incl. private documents)
+src/target/
+src/sonnet/
+src/experiments/summarization/gemma/
