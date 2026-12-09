@@ -44,4 +44,6 @@ AGENTS.md
 src/experiments/*/outputs/
 
 # Model summaries reproduce document content (incl. private documents)
-data/summaries/
+src/target/
+src/sonnet/
+src/experiments/summarization/gemma/

@@ -1,8 +1,13 @@
 """Summarise every document in data/raw_text/ with one model.
 
-Output: data/summaries/<model>/<category>/<stem>.json, 1:1 with data/raw_text/
-(git-ignored: summaries reproduce document content). Each JSON holds the summary
-plus model ID, settings, prompt, date, tokens, time and word count.
+Output folders (1:1 with data/raw_text/: <folder>/<category>/<stem>.json):
+
+    gpt-6.2-astra-high  -> src/target/                         reference ("source truth")
+    claude-sonnet-5-5   -> src/sonnet/                         target to beat
+    gemma4-12b          -> src/experiments/summarization/gemma/  local model under test
+
+The outputs are git-ignored: summaries reproduce document content. Each JSON holds
+the summary plus model ID, settings, prompt, date, tokens, time and word count.
 
 All models get the same prompt and the same extracted text (ADR 0001).
 
@@ -12,7 +17,7 @@ All models get the same prompt and the same extracted text (ADR 0001).
 
 API keys are read from .env (OPENAI_API_KEY, ANTHROPIC_API_KEY). Existing
 outputs are skipped unless --force is given. A run log is appended to
-data/summaries/summary_log.tsv.
+summary_log.tsv in the model's output folder.
 """
 
 import argparse
@@ -26,26 +31,24 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 TEXT = ROOT / "data" / "raw_text"
-OUT = ROOT / "data" / "summaries"
-LOG = OUT / "summary_log.tsv"
-PROMPT_FILE = ROOT / "src" / "experiments" / "summarization" / "prompt.md"
+PROMPT_FILE = ROOT / "src" / "summarization_prompt.md"
 OLLAMA = "http://localhost:11434"
 
 # Settings decided 2026-12-09: provider default temperature, reasoning/thinking on
 # for every model, output limits high enough that reasoning never truncates the summary.
 MODELS = {
     "gpt-6.2-astra-high": {
-        "backend": "openai", "model": "gpt-6.2-astra",
+        "backend": "openai", "model": "gpt-6.2-astra", "out": "src/target",
         "reasoning_effort": "high", "max_output_tokens": 32000,
     },
     "claude-sonnet-5-5": {
         # Adaptive thinking is on by default on Sonnet 5.5; sent explicitly for the record.
         # No server-side refusal fallback: a refusal is logged, never answered by another model.
-        "backend": "anthropic", "model": "claude-sonnet-5-5",
+        "backend": "anthropic", "model": "claude-sonnet-5-5", "out": "src/sonnet",
         "thinking": "adaptive", "effort": "high", "max_tokens": 32000,
     },
     "gemma4-12b": {
-        "backend": "ollama", "model": "gemma4:12b",
+        "backend": "ollama", "model": "gemma4:12b", "out": "src/experiments/summarization/gemma",
         "think": True, "num_ctx": 32768, "num_predict": 16384, "seed": 42,
     },
 }
@@ -171,14 +174,16 @@ def main() -> None:
     if args.limit:
         docs = docs[: args.limit]
 
-    OUT.mkdir(parents=True, exist_ok=True)
-    if not LOG.exists():
-        LOG.write_text("utc\tmodel\tfile\tstatus\tseconds\tin_tok\tout_tok\twords\n")
-    print(f"{args.model}: {len(docs)} documents, prompt {prompt_sha}")
+    out = ROOT / cfg["out"]
+    log = out / "summary_log.tsv"
+    out.mkdir(parents=True, exist_ok=True)
+    if not log.exists():
+        log.write_text("utc\tmodel\tfile\tstatus\tseconds\tin_tok\tout_tok\twords\n")
+    print(f"{args.model}: {len(docs)} documents -> {cfg['out']}, prompt {prompt_sha}")
 
     for i, src in enumerate(docs, 1):
         rel = src.relative_to(TEXT)
-        dst = OUT / args.model / rel.with_suffix(".json")
+        dst = out / rel.with_suffix(".json")
         if dst.exists() and not args.force:
             print(f"[{i}/{len(docs)}] skip  {rel}")
             continue
@@ -205,7 +210,7 @@ def main() -> None:
                 "word_count": words,
                 **res,
             }, ensure_ascii=False, indent=2))
-        with LOG.open("a") as fh:
+        with log.open("a") as fh:
             fh.write(f"{datetime.now(timezone.utc).isoformat(timespec='seconds')}\t{args.model}\t"
                      f"{rel}\t{status}\t{secs:.1f}\t{res.get('input_tokens', '')}\t"
                      f"{res.get('output_tokens', '')}\t{words}\n")
