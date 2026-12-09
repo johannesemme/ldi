@@ -28,6 +28,20 @@ The initial focus is:
 - Document summarisation
 - Information extraction
 
+## Experiment setup: summarisation
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/setup-dark.svg">
+  <img alt="Diagram of the experiment: 96 original Danish documents go two ways. Cloud: the original file (web pages and Word converted to PDF) is read by GPT-6.2 Astra, which writes the ground-truth summary, and by Claude Sonnet 5.5. Local, on a Mac mini with 16 GB: a text extractor (Marker, MinerU) feeds Gemma 4 12B. All three models get the same Danish prompt, at most 300 words. Astra then judges the Sonnet and Gemma summaries without knowing which is which, scoring each 1 to 5 for closeness to the ground truth." src="assets/setup-light.svg" width="100%">
+</picture>
+
+Every model works from the same 96 documents and the same prompt, and each gets the document in the form it can read:
+
+- **GPT-6.2 Astra** reads the original document and writes the **ground-truth summary**.
+- **Claude Sonnet** reads the original document too. It is the **target** the local model tries to match.
+- **Gemma** runs locally on the Mac. It can't read PDFs or images, so a local text extractor turns each document into text first. Its summary is the **experiment**.
+- Finally, **Astra acts as judge**. For each document it compares the Sonnet and Gemma summaries with the ground truth, without being told which is which, and gives each a score from 1 to 5.
+
 ## Hardware and runtime
 
 Experiments will primarily run on a Mac mini M4 with 16 GB RAM, using [Ollama](https://ollama.com) to host the local models.
