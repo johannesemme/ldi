@@ -28,6 +28,51 @@ The initial focus is:
 - Document summarisation
 - Information extraction
 
+## Experiment setup: summarisation
+
+```mermaid
+flowchart TD
+    DOCS["96 original Danish household documents<br/>PDF · images · web pages · Word"]
+
+    subgraph CLOUD["Cloud models: read the original document"]
+        CONV["Original file as-is<br/>(web pages and Word converted to PDF)"]
+        ASTRA["GPT-6.2 Astra<br/>reasoning effort high"]
+        SONNET["Claude Sonnet 5.5"]
+    end
+
+    subgraph LOCAL["Local model: runs on a Mac mini, 16 GB"]
+        EXTRACT["Text extraction<br/>Marker · MinerU"]
+        GEMMA["Gemma 4 12B<br/>via Ollama"]
+    end
+
+    PROMPT[/"Same Danish prompt for every model:<br/>summary of at most 300 words"/]
+
+    DOCS --> CONV
+    DOCS --> EXTRACT
+    CONV --> ASTRA
+    CONV --> SONNET
+    EXTRACT --> GEMMA
+    PROMPT -.-> ASTRA
+    PROMPT -.-> SONNET
+    PROMPT -.-> GEMMA
+
+    ASTRA --> TRUTH["Ground-truth summary"]
+    SONNET --> S1["Sonnet summary"]
+    GEMMA --> S2["Gemma summary"]
+
+    TRUTH --> JUDGE
+    S1 --> JUDGE
+    S2 --> JUDGE
+    JUDGE{{"GPT-6.2 Astra as judge<br/>sees the two summaries without knowing which model wrote which<br/>scores each 1–5: how close is it to the ground truth?"}}
+```
+
+Every model works from the same 96 documents and the same prompt, and each gets the document in the form it can read:
+
+- **GPT-6.2 Astra** reads the original document and writes the **ground-truth summary**.
+- **Claude Sonnet** reads the original document too. It is the **target** the local model tries to match.
+- **Gemma** runs locally on the Mac. It can't read PDFs or images, so a local text extractor turns each document into text first. Its summary is the **experiment**.
+- Finally, **Astra acts as judge**. For each document it compares the Sonnet and Gemma summaries with the ground truth, without being told which is which, and gives each a score from 1 to 5.
+
 ## Hardware and runtime
 
 Experiments will primarily run on a Mac mini M4 with 16 GB RAM, using [Ollama](https://ollama.com) to host the local models.
