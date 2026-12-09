@@ -30,41 +30,10 @@ The initial focus is:
 
 ## Experiment setup: summarisation
 
-```mermaid
-flowchart TD
-    DOCS["96 original Danish household documents<br/>PDF · images · web pages · Word"]
-
-    subgraph CLOUD["Cloud models: read the original document"]
-        CONV["Original file as-is<br/>(web pages and Word converted to PDF)"]
-        ASTRA["GPT-6.2 Astra<br/>reasoning effort high"]
-        SONNET["Claude Sonnet 5.5"]
-    end
-
-    subgraph LOCAL["Local model: runs on a Mac mini, 16 GB"]
-        EXTRACT["Text extraction<br/>Marker · MinerU"]
-        GEMMA["Gemma 4 12B<br/>via Ollama"]
-    end
-
-    PROMPT[/"Same Danish prompt for every model:<br/>summary of at most 300 words"/]
-
-    DOCS --> CONV
-    DOCS --> EXTRACT
-    CONV --> ASTRA
-    CONV --> SONNET
-    EXTRACT --> GEMMA
-    PROMPT -.-> ASTRA
-    PROMPT -.-> SONNET
-    PROMPT -.-> GEMMA
-
-    ASTRA --> TRUTH["Ground-truth summary"]
-    SONNET --> S1["Sonnet summary"]
-    GEMMA --> S2["Gemma summary"]
-
-    TRUTH --> JUDGE
-    S1 --> JUDGE
-    S2 --> JUDGE
-    JUDGE{{"GPT-6.2 Astra as judge<br/>sees the two summaries without knowing which model wrote which<br/>scores each 1–5: how close is it to the ground truth?"}}
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/setup-dark.svg">
+  <img alt="Diagram of the experiment: 96 original Danish documents go two ways. Cloud: the original file (web pages and Word converted to PDF) is read by GPT-6.2 Astra, which writes the ground-truth summary, and by Claude Sonnet 5.5. Local, on a Mac mini with 16 GB: a text extractor (Marker, MinerU) feeds Gemma 4 12B. All three models get the same Danish prompt, at most 300 words. Astra then judges the Sonnet and Gemma summaries without knowing which is which, scoring each 1 to 5 for closeness to the ground truth." src="assets/setup-light.svg" width="100%">
+</picture>
 
 Every model works from the same 96 documents and the same prompt, and each gets the document in the form it can read:
 
