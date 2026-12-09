@@ -1,0 +1,216 @@
+"""Summarise every document in data/raw_text/ with one model.
+
+Output: data/summaries/<model>/<category>/<stem>.json, 1:1 with data/raw_text/
+(git-ignored: summaries reproduce document content). Each JSON holds the summary
+plus model ID, settings, prompt, date, tokens, time and word count.
+
+All models get the same prompt and the same extracted text (ADR 0001).
+
+    uv run python src/summarize.py gemma4-12b --limit 3
+    uv run python src/summarize.py claude-sonnet-5-5 --only health/
+    uv run python src/summarize.py gpt-6.2-astra-high
+
+API keys are read from .env (OPENAI_API_KEY, ANTHROPIC_API_KEY). Existing
+outputs are skipped unless --force is given. A run log is appended to
+data/summaries/summary_log.tsv.
+"""
+
+import argparse
+import hashlib
+import json
+import os
+import time
+import urllib.request
+from datetime import datetime, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+TEXT = ROOT / "data" / "raw_text"
+OUT = ROOT / "data" / "summaries"
+LOG = OUT / "summary_log.tsv"
+PROMPT_FILE = ROOT / "src" / "experiments" / "summarization" / "prompt.md"
+OLLAMA = "http://localhost:11434"
+
+# Settings decided 2026-12-09: provider default temperature, reasoning/thinking on
+# for every model, output limits high enough that reasoning never truncates the summary.
+MODELS = {
+    "gpt-6.2-astra-high": {
+        "backend": "openai", "model": "gpt-6.2-astra",
+        "reasoning_effort": "high", "max_output_tokens": 32000,
+    },
+    "claude-sonnet-5-5": {
+        # Adaptive thinking is on by default on Sonnet 5.5; sent explicitly for the record.
+        # No server-side refusal fallback: a refusal is logged, never answered by another model.
+        "backend": "anthropic", "model": "claude-sonnet-5-5",
+        "thinking": "adaptive", "effort": "high", "max_tokens": 32000,
+    },
+    "gemma4-12b": {
+        "backend": "ollama", "model": "gemma4:12b",
+        "think": True, "num_ctx": 32768, "num_predict": 16384, "seed": 42,
+    },
+}
+
+
+def load_env() -> None:
+    env = ROOT / ".env"
+    if env.exists():
+        for line in env.read_text().splitlines():
+            if "=" in line and not line.lstrip().startswith("#"):
+                k, v = line.split("=", 1)
+                os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
+
+
+def build_input(prompt: str, text: str) -> str:
+    return f"{prompt}\n\n<dokument>\n{text}\n</dokument>"
+
+
+def run_openai(cfg: dict, content: str) -> dict:
+    from openai import OpenAI
+    client = OpenAI(max_retries=5, timeout=1800)
+    r = client.responses.create(
+        model=cfg["model"],
+        reasoning={"effort": cfg["reasoning_effort"]},
+        max_output_tokens=cfg["max_output_tokens"],
+        input=[{"role": "user", "content": content}],
+    )
+    if r.status != "completed":
+        raise RuntimeError(f"status {r.status}: {getattr(r, 'incomplete_details', None)}")
+    u = r.usage
+    return {
+        "summary": r.output_text,
+        "model_returned": r.model,
+        "input_tokens": u.input_tokens,
+        "output_tokens": u.output_tokens,
+        "reasoning_tokens": getattr(u.output_tokens_details, "reasoning_tokens", None),
+        "stop_reason": r.status,
+    }
+
+
+def run_anthropic(cfg: dict, content: str) -> dict:
+    import anthropic
+    client = anthropic.Anthropic(max_retries=5)
+    with client.messages.stream(
+        model=cfg["model"],
+        max_tokens=cfg["max_tokens"],
+        thinking={"type": cfg["thinking"]},
+        output_config={"effort": cfg["effort"]},
+        messages=[{"role": "user", "content": content}],
+    ) as stream:
+        m = stream.get_final_message()
+    if m.stop_reason != "end_turn":
+        detail = getattr(m, "stop_details", None)
+        raise RuntimeError(f"stop_reason {m.stop_reason}: {detail}")
+    return {
+        "summary": "".join(b.text for b in m.content if b.type == "text"),
+        "model_returned": m.model,
+        "input_tokens": m.usage.input_tokens,
+        "output_tokens": m.usage.output_tokens,  # includes thinking tokens
+        "reasoning_tokens": None,
+        "stop_reason": m.stop_reason,
+    }
+
+
+def _ollama(path: str, body: dict | None = None) -> dict:
+    req = urllib.request.Request(
+        OLLAMA + path,
+        data=json.dumps(body).encode() if body is not None else None,
+        headers={"Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(req, timeout=3600) as resp:
+        return json.load(resp)
+
+
+def run_ollama(cfg: dict, content: str) -> dict:
+    r = _ollama("/api/chat", {
+        "model": cfg["model"],
+        "messages": [{"role": "user", "content": content}],
+        "think": cfg["think"],
+        "stream": False,
+        "options": {"num_ctx": cfg["num_ctx"], "num_predict": cfg["num_predict"],
+                    "seed": cfg["seed"]},
+    })
+    if r.get("done_reason") != "stop":
+        raise RuntimeError(f"done_reason {r.get('done_reason')}")
+    if r.get("prompt_eval_count", 0) >= cfg["num_ctx"]:
+        raise RuntimeError("input filled the context window (possible truncation)")
+    loaded = next((m for m in _ollama("/api/ps").get("models", [])
+                   if m.get("name") == cfg["model"]), {})
+    return {
+        "summary": r["message"]["content"],
+        "thinking": r["message"].get("thinking"),
+        "model_returned": r.get("model"),
+        "model_digest": loaded.get("digest"),
+        "input_tokens": r.get("prompt_eval_count"),
+        "output_tokens": r.get("eval_count"),  # includes thinking tokens
+        "reasoning_tokens": None,
+        "stop_reason": r.get("done_reason"),
+        "ollama_total_seconds": r.get("total_duration", 0) / 1e9,
+        "ollama_loaded_bytes": loaded.get("size"),
+        "ollama_vram_bytes": loaded.get("size_vram"),
+    }
+
+
+RUNNERS = {"openai": run_openai, "anthropic": run_anthropic, "ollama": run_ollama}
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("model", choices=MODELS)
+    ap.add_argument("--only", help="only files whose path (relative to raw_text) starts with this")
+    ap.add_argument("--limit", type=int, help="stop after this many documents")
+    ap.add_argument("--force", action="store_true", help="overwrite existing summaries")
+    args = ap.parse_args()
+
+    load_env()
+    cfg = MODELS[args.model]
+    prompt = PROMPT_FILE.read_text().strip()
+    prompt_sha = hashlib.sha256(prompt.encode()).hexdigest()[:12]
+
+    docs = [p for p in sorted(TEXT.rglob("*.txt"))
+            if not args.only or p.relative_to(TEXT).as_posix().startswith(args.only)]
+    if args.limit:
+        docs = docs[: args.limit]
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    if not LOG.exists():
+        LOG.write_text("utc\tmodel\tfile\tstatus\tseconds\tin_tok\tout_tok\twords\n")
+    print(f"{args.model}: {len(docs)} documents, prompt {prompt_sha}")
+
+    for i, src in enumerate(docs, 1):
+        rel = src.relative_to(TEXT)
+        dst = OUT / args.model / rel.with_suffix(".json")
+        if dst.exists() and not args.force:
+            print(f"[{i}/{len(docs)}] skip  {rel}")
+            continue
+        text = src.read_text()
+        t = time.perf_counter()
+        try:
+            res = RUNNERS[cfg["backend"]](cfg, build_input(prompt, text))
+            status = "ok"
+        except Exception as e:
+            res, status = {}, f"error: {type(e).__name__}: {str(e)[:200]}"
+        secs = time.perf_counter() - t
+        words = len(res.get("summary", "").split())
+        if status == "ok":
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            dst.write_text(json.dumps({
+                "file": rel.as_posix(),
+                "model_key": args.model,
+                "settings": cfg,
+                "prompt": prompt,
+                "prompt_sha256_12": prompt_sha,
+                "input_sha256_12": hashlib.sha256(text.encode()).hexdigest()[:12],
+                "utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                "wall_seconds": round(secs, 2),
+                "word_count": words,
+                **res,
+            }, ensure_ascii=False, indent=2))
+        with LOG.open("a") as fh:
+            fh.write(f"{datetime.now(timezone.utc).isoformat(timespec='seconds')}\t{args.model}\t"
+                     f"{rel}\t{status}\t{secs:.1f}\t{res.get('input_tokens', '')}\t"
+                     f"{res.get('output_tokens', '')}\t{words}\n")
+        print(f"[{i}/{len(docs)}] {status[:70]:5} {secs:7.1f}s {words:4}w  {rel}")
+
+
+if __name__ == "__main__":
+    main()
