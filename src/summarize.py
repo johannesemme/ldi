@@ -32,6 +32,9 @@ import base64
 import hashlib
 import json
 import os
+import re
+import subprocess
+import threading
 import time
 import urllib.request
 from datetime import datetime, timezone
@@ -161,17 +164,61 @@ def _ollama(path: str, body: dict | None = None) -> dict:
         return json.load(resp)
 
 
+def _runner_pids() -> list[int]:
+    # Ollama loads the model in a child process (llama-server, or "ollama runner"
+    # on older builds). That process holds the weights, KV cache and compute buffers.
+    r = subprocess.run(["pgrep", "-f", "llama-server|ollama runner"],
+                       capture_output=True, text=True)
+    return [int(x) for x in r.stdout.split()]
+
+
+def _footprint_bytes(pid: int) -> int:
+    # macOS physical footprint (what Activity Monitor shows as "Memory"), incl. GPU memory.
+    r = subprocess.run(["footprint", "-f", "bytes", "--noCategories", "-p", str(pid)],
+                       capture_output=True, text=True)
+    m = re.search(r"phys_footprint:\s+(\d+) B", r.stdout)
+    return int(m.group(1)) if m else 0
+
+
+class MemorySampler(threading.Thread):
+    """Samples the Ollama model process's memory while a request runs; keeps the peak.
+
+    Ollama's own /api/ps under-reports memory (1.1 GB for gemma4:12b, see issue #7),
+    so memory is measured from the outside with macOS `footprint`.
+    """
+
+    def __init__(self, interval: float = 2.0):
+        super().__init__(daemon=True)
+        self.interval, self.peak, self._halt = interval, 0, threading.Event()
+
+    def run(self) -> None:
+        while not self._halt.is_set():
+            self.peak = max(self.peak, sum(_footprint_bytes(p) for p in _runner_pids()))
+            self._halt.wait(self.interval)
+
+    def stop(self) -> int | None:
+        self._halt.set()
+        self.join()
+        self.peak = max(self.peak, sum(_footprint_bytes(p) for p in _runner_pids()))
+        return self.peak or None
+
+
 def run_ollama(cfg: dict, prompt: str, doc: Path) -> dict:
     # Same order as for the APIs: document first, then the instruction.
     content = f"<dokument>\n{doc.read_text()}\n</dokument>\n\n{prompt}"
-    r = _ollama("/api/chat", {
-        "model": cfg["model"],
-        "messages": [{"role": "user", "content": content}],
-        "think": cfg["think"],
-        "stream": False,
-        "options": {"num_ctx": cfg["num_ctx"], "num_predict": cfg["num_predict"],
-                    "seed": cfg["seed"]},
-    })
+    sampler = MemorySampler()
+    sampler.start()
+    try:
+        r = _ollama("/api/chat", {
+            "model": cfg["model"],
+            "messages": [{"role": "user", "content": content}],
+            "think": cfg["think"],
+            "stream": False,
+            "options": {"num_ctx": cfg["num_ctx"], "num_predict": cfg["num_predict"],
+                        "seed": cfg["seed"]},
+        })
+    finally:
+        peak = sampler.stop()
     if r.get("done_reason") != "stop":
         raise RuntimeError(f"done_reason {r.get('done_reason')}")
     if r.get("prompt_eval_count", 0) >= cfg["num_ctx"]:
@@ -188,8 +235,8 @@ def run_ollama(cfg: dict, prompt: str, doc: Path) -> dict:
         "reasoning_tokens": None,
         "stop_reason": r.get("done_reason"),
         "ollama_total_seconds": r.get("total_duration", 0) / 1e9,
-        "ollama_loaded_bytes": loaded.get("size"),
-        "ollama_vram_bytes": loaded.get("size_vram"),
+        "peak_memory_bytes": peak,
+        "memory_method": "max macOS phys_footprint of the Ollama model process, sampled every 2 s",
     }
 
 
