@@ -1,4 +1,10 @@
-"""Summarise every document in data/raw_text/ with one model.
+"""Summarise every document in the corpus with one model.
+
+Inputs (setup decided 2026-12-09):
+
+    Astra and Sonnet  -> the ORIGINAL document: PDF and images as files; HTML and
+                         Word as their PDF rendering from src/render_pdf.py
+    Gemma (local)     -> the extracted text in data/raw_text/ (src/extract_text.py)
 
 Output folders (1:1 with data/raw_text/: <folder>/<category>/<stem>.json):
 
@@ -9,7 +15,8 @@ Output folders (1:1 with data/raw_text/: <folder>/<category>/<stem>.json):
 The outputs are git-ignored: summaries reproduce document content. Each JSON holds
 the summary plus model ID, settings, prompt, date, tokens, time and word count.
 
-All models get the same prompt and the same extracted text (ADR 0001).
+All models get the same prompt. Documents are listed from data/raw_text/, which
+is 1:1 with data/raw/.
 
     uv run python src/summarize.py gemma4-12b --limit 3
     uv run python src/summarize.py claude-sonnet-5-5 --only health/
@@ -21,6 +28,7 @@ summary_log.tsv in the model's output folder.
 """
 
 import argparse
+import base64
 import hashlib
 import json
 import os
@@ -34,6 +42,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 TEXT = ROOT / "data" / "raw_text"
+RAW = ROOT / "data" / "raw"
+RAW_PDF = ROOT / "data" / "raw_pdf"
+NATIVE = {".pdf": "application/pdf", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+          ".png": "image/png"}
 PROMPT_FILE = ROOT / "src" / "summarization_prompt.md"
 OLLAMA = "http://localhost:11434"
 
@@ -41,17 +53,19 @@ OLLAMA = "http://localhost:11434"
 # for every model, output limits high enough that reasoning never truncates the summary.
 MODELS = {
     "gpt-6.2-astra-high": {
-        "backend": "openai", "model": "gpt-6.2-astra", "out": "src/target",
+        "backend": "openai", "model": "gpt-6.2-astra", "out": "src/target", "input": "original",
         "reasoning_effort": "high", "max_output_tokens": 32000,
     },
     "claude-sonnet-5-5": {
         # Adaptive thinking is on by default on Sonnet 5.5; sent explicitly for the record.
         # No server-side refusal fallback: a refusal is logged, never answered by another model.
         "backend": "anthropic", "model": "claude-sonnet-5-5", "out": "src/sonnet",
+        "input": "original",
         "thinking": "adaptive", "effort": "high", "max_tokens": 32000,
     },
     "gemma4-12b": {
         "backend": "ollama", "model": "gemma4:12b", "out": "src/experiments/summarization/gemma",
+        "input": "extracted",
         "think": True, "num_ctx": 32768, "num_predict": 16384, "seed": 42,
     },
 }
@@ -66,18 +80,37 @@ def load_env() -> None:
                 os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
 
 
-def build_input(prompt: str, text: str) -> str:
-    return f"{prompt}\n\n<dokument>\n{text}\n</dokument>"
+def original_file(rel_txt: Path) -> Path:
+    """The original document for a raw_text file, or its PDF rendering for HTML/Word."""
+    stem = (RAW / rel_txt).with_suffix("")
+    matches = [p for p in stem.parent.glob(stem.name + ".*") if p.suffix.lower() != ".md"]
+    if len(matches) != 1:
+        raise RuntimeError(f"expected one original for {rel_txt}, found {matches}")
+    src = matches[0]
+    if src.suffix.lower() in NATIVE:
+        return src
+    pdf = (RAW_PDF / rel_txt).with_suffix(".pdf")
+    if not pdf.exists():
+        raise RuntimeError(f"no PDF rendering for {src.name}: run src/render_pdf.py")
+    return pdf
 
 
-def run_openai(cfg: dict, content: str) -> dict:
+def run_openai(cfg: dict, prompt: str, doc: Path) -> dict:
     from openai import OpenAI
     client = OpenAI(max_retries=5, timeout=1800)
+    media = NATIVE[doc.suffix.lower()]
+    b64 = base64.b64encode(doc.read_bytes()).decode()
+    if media == "application/pdf":
+        part = {"type": "input_file", "filename": doc.name,
+                "file_data": f"data:{media};base64,{b64}"}
+    else:
+        part = {"type": "input_image", "image_url": f"data:{media};base64,{b64}",
+                "detail": "high"}
     r = client.responses.create(
         model=cfg["model"],
         reasoning={"effort": cfg["reasoning_effort"]},
         max_output_tokens=cfg["max_output_tokens"],
-        input=[{"role": "user", "content": content}],
+        input=[{"role": "user", "content": [part, {"type": "input_text", "text": prompt}]}],
     )
     if r.status != "completed":
         raise RuntimeError(f"status {r.status}: {getattr(r, 'incomplete_details', None)}")
@@ -92,9 +125,14 @@ def run_openai(cfg: dict, content: str) -> dict:
     }
 
 
-def run_anthropic(cfg: dict, content: str) -> dict:
+def run_anthropic(cfg: dict, prompt: str, doc: Path) -> dict:
     import anthropic
     client = anthropic.Anthropic(max_retries=5)
+    media = NATIVE[doc.suffix.lower()]
+    source = {"type": "base64", "media_type": media,
+              "data": base64.b64encode(doc.read_bytes()).decode()}
+    block = {"type": "document" if media == "application/pdf" else "image", "source": source}
+    content = [block, {"type": "text", "text": prompt}]
     with client.messages.stream(
         model=cfg["model"],
         max_tokens=cfg["max_tokens"],
@@ -165,7 +203,9 @@ class MemorySampler(threading.Thread):
         return self.peak or None
 
 
-def run_ollama(cfg: dict, content: str) -> dict:
+def run_ollama(cfg: dict, prompt: str, doc: Path) -> dict:
+    # Same order as for the APIs: document first, then the instruction.
+    content = f"<dokument>\n{doc.read_text()}\n</dokument>\n\n{prompt}"
     sampler = MemorySampler()
     sampler.start()
     try:
@@ -234,10 +274,11 @@ def main() -> None:
         if dst.exists() and not args.force:
             print(f"[{i}/{len(docs)}] skip  {rel}")
             continue
-        text = src.read_text()
         t = time.perf_counter()
+        doc = None
         try:
-            res = RUNNERS[cfg["backend"]](cfg, build_input(prompt, text))
+            doc = src if cfg["input"] == "extracted" else original_file(rel)
+            res = RUNNERS[cfg["backend"]](cfg, prompt, doc)
             status = "ok"
         except Exception as e:
             res, status = {}, f"error: {type(e).__name__}: {str(e)[:200]}"
@@ -251,7 +292,8 @@ def main() -> None:
                 "settings": cfg,
                 "prompt": prompt,
                 "prompt_sha256_12": prompt_sha,
-                "input_sha256_12": hashlib.sha256(text.encode()).hexdigest()[:12],
+                "input_file": doc.relative_to(ROOT).as_posix(),
+                "input_sha256_12": hashlib.sha256(doc.read_bytes()).hexdigest()[:12],
                 "utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                 "wall_seconds": round(secs, 2),
                 "word_count": words,

@@ -28,6 +28,9 @@ data/raw/**
 !data/raw/README.md
 !data/raw/manifest.csv
 
+# PDF renderings of HTML/Word originals for the model APIs (src/render_pdf.py).
+data/raw_pdf/
+
 # Extracted text: derived from the raw documents, same licensing concern.
 data/raw_text/**
 !data/raw_text/README.md
