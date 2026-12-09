@@ -95,11 +95,25 @@ def original_file(rel_txt: Path) -> Path:
     return pdf
 
 
+def file_bytes(doc: Path) -> bytes:
+    """The document's bytes, with anything before the %PDF header dropped.
+
+    Some PDFs start with a UTF-8 byte-order mark before %PDF. PDF viewers ignore it,
+    but the Anthropic API rejects the file. The original on disk is not changed.
+    """
+    data = doc.read_bytes()
+    if doc.suffix.lower() == ".pdf":
+        start = data.find(b"%PDF", 0, 1024)
+        if start > 0:
+            data = data[start:]
+    return data
+
+
 def run_openai(cfg: dict, prompt: str, doc: Path) -> dict:
     from openai import OpenAI
     client = OpenAI(max_retries=5, timeout=1800)
     media = NATIVE[doc.suffix.lower()]
-    b64 = base64.b64encode(doc.read_bytes()).decode()
+    b64 = base64.b64encode(file_bytes(doc)).decode()
     if media == "application/pdf":
         part = {"type": "input_file", "filename": doc.name,
                 "file_data": f"data:{media};base64,{b64}"}
@@ -130,7 +144,7 @@ def run_anthropic(cfg: dict, prompt: str, doc: Path) -> dict:
     client = anthropic.Anthropic(max_retries=5)
     media = NATIVE[doc.suffix.lower()]
     source = {"type": "base64", "media_type": media,
-              "data": base64.b64encode(doc.read_bytes()).decode()}
+              "data": base64.b64encode(file_bytes(doc)).decode()}
     block = {"type": "document" if media == "application/pdf" else "image", "source": source}
     content = [block, {"type": "text", "text": prompt}]
     with client.messages.stream(
