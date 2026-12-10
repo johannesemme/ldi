@@ -51,3 +51,5 @@ src/target/
 src/sonnet/
 src/experiments/summarization/gemma/
 src/experiments/summarization/evaluation/
+src/experiments/summarization/sonnet_extracted/
+src/experiments/summarization/astra_extracted/

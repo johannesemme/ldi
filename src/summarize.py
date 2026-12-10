@@ -11,6 +11,10 @@ Output folders (1:1 with data/raw_text/: <folder>/<category>/<stem>.json):
     gpt-6.2-astra-high  -> src/target/                         reference ("source truth")
     claude-sonnet-5-5   -> src/sonnet/                         target to beat
     gemma4-12b          -> src/experiments/summarization/gemma/  local model under test
+    claude-sonnet-5-5-extracted -> src/experiments/summarization/sonnet_extracted/
+                           control: Sonnet on the extracted text instead of the original
+    gpt-6.2-astra-high-extracted -> src/experiments/summarization/astra_extracted/
+                           control: the reference model on the extracted text
 
 The outputs are git-ignored: summaries reproduce document content. Each JSON holds
 the summary plus model ID, settings, prompt, date, tokens, time and word count.
@@ -63,6 +67,20 @@ MODELS = {
         "input": "original",
         "thinking": "adaptive", "effort": "high", "max_tokens": 32000,
     },
+    "gpt-6.2-astra-high-extracted": {
+        # Control (#24): the reference model itself on the extracted text. Judged against its
+        # own summary of the original, so the difference is the input (plus run-to-run variation).
+        "backend": "openai", "model": "gpt-6.2-astra",
+        "out": "src/experiments/summarization/astra_extracted", "input": "extracted",
+        "reasoning_effort": "high", "max_output_tokens": 32000,
+    },
+    "claude-sonnet-5-5-extracted": {
+        # Control (#24): Sonnet with the same settings, but on the extracted text that the
+        # local models read. Separates extraction errors from model errors.
+        "backend": "anthropic", "model": "claude-sonnet-5-5",
+        "out": "src/experiments/summarization/sonnet_extracted", "input": "extracted",
+        "thinking": "adaptive", "effort": "high", "max_tokens": 32000,
+    },
     "gemma4-12b": {
         "backend": "ollama", "model": "gemma4:12b", "out": "src/experiments/summarization/gemma",
         "input": "extracted",
@@ -112,19 +130,24 @@ def file_bytes(doc: Path) -> bytes:
 def run_openai(cfg: dict, prompt: str, doc: Path) -> dict:
     from openai import OpenAI
     client = OpenAI(max_retries=5, timeout=1800)
-    media = NATIVE[doc.suffix.lower()]
-    b64 = base64.b64encode(file_bytes(doc)).decode()
-    if media == "application/pdf":
-        part = {"type": "input_file", "filename": doc.name,
-                "file_data": f"data:{media};base64,{b64}"}
+    if cfg["input"] == "extracted":
+        # Same text and layout as the local models get (see run_ollama).
+        content = [{"type": "input_text", "text": f"<dokument>\n{doc.read_text()}\n</dokument>\n\n{prompt}"}]
     else:
-        part = {"type": "input_image", "image_url": f"data:{media};base64,{b64}",
-                "detail": "high"}
+        media = NATIVE[doc.suffix.lower()]
+        b64 = base64.b64encode(file_bytes(doc)).decode()
+        if media == "application/pdf":
+            part = {"type": "input_file", "filename": doc.name,
+                    "file_data": f"data:{media};base64,{b64}"}
+        else:
+            part = {"type": "input_image", "image_url": f"data:{media};base64,{b64}",
+                    "detail": "high"}
+        content = [part, {"type": "input_text", "text": prompt}]
     r = client.responses.create(
         model=cfg["model"],
         reasoning={"effort": cfg["reasoning_effort"]},
         max_output_tokens=cfg["max_output_tokens"],
-        input=[{"role": "user", "content": [part, {"type": "input_text", "text": prompt}]}],
+        input=[{"role": "user", "content": content}],
     )
     if r.status != "completed":
         raise RuntimeError(f"status {r.status}: {getattr(r, 'incomplete_details', None)}")
@@ -142,11 +165,15 @@ def run_openai(cfg: dict, prompt: str, doc: Path) -> dict:
 def run_anthropic(cfg: dict, prompt: str, doc: Path) -> dict:
     import anthropic
     client = anthropic.Anthropic(max_retries=5)
-    media = NATIVE[doc.suffix.lower()]
-    source = {"type": "base64", "media_type": media,
-              "data": base64.b64encode(file_bytes(doc)).decode()}
-    block = {"type": "document" if media == "application/pdf" else "image", "source": source}
-    content = [block, {"type": "text", "text": prompt}]
+    if cfg["input"] == "extracted":
+        # Same text and layout as the local models get (see run_ollama).
+        content = [{"type": "text", "text": f"<dokument>\n{doc.read_text()}\n</dokument>\n\n{prompt}"}]
+    else:
+        media = NATIVE[doc.suffix.lower()]
+        source = {"type": "base64", "media_type": media,
+                  "data": base64.b64encode(file_bytes(doc)).decode()}
+        block = {"type": "document" if media == "application/pdf" else "image", "source": source}
+        content = [block, {"type": "text", "text": prompt}]
     with client.messages.stream(
         model=cfg["model"],
         max_tokens=cfg["max_tokens"],
