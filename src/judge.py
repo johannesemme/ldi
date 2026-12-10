@@ -8,7 +8,7 @@ For each document, GPT-6.2 Astra (high) gets one new prompt with two summaries:
 Each candidate is judged on its own, one model per run, so the judge never sees
 two candidates side by side. The prompt doesn't say which model wrote the
 candidate. The judge sees only the summaries, never the document, and scores the
-candidate 1-5 for how close its content is to the reference (rubric in
+candidate 1-10 for how close its content is to the reference (rubric in
 src/judge_prompt.md). Word counts are not shown; the 300-word limit is reported
 separately.
 
@@ -42,7 +42,7 @@ WORD_LIMIT = 300
 SCHEMA = {
     "type": "object",
     "properties": {"begrundelse": {"type": "string"},
-                   "score": {"type": "integer", "enum": [1, 2, 3, 4, 5]}},
+                   "score": {"type": "integer", "enum": list(range(1, 11))}},
     "required": ["begrundelse", "score"],
     "additionalProperties": False,
 }
@@ -102,12 +102,12 @@ def report() -> None:
         return
     models = sorted(scores)
     print(f"Judge: {JUDGE['model']} ({JUDGE['reasoning_effort']}), reference: {REFERENCE}\n")
-    print("| model | n | mean score | median | " + " | ".join(f"{s}s" for s in range(1, 6))
+    print("| model | n | mean score | median | " + " | ".join(f"{s}s" for s in range(1, 11))
           + f" | mean words | over {WORD_LIMIT} words |")
-    print("|---|---|---|---|" + "---|" * 5 + "---|---|")
+    print("|---|---|---|---|" + "---|" * 10 + "---|---|")
     for m in models:
         s, w = scores[m], words[m]
-        dist = " | ".join(str(s.count(k)) for k in range(1, 6))
+        dist = " | ".join(str(s.count(k)) for k in range(1, 11))
         print(f"| {m} | {len(s)} | {statistics.mean(s):.2f} | {statistics.median(s):g} | {dist} | "
               f"{statistics.mean(w):.0f} | {sum(x > WORD_LIMIT for x in w)} |")
     print("\n| category | " + " | ".join(models) + " |")
