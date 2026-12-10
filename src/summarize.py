@@ -19,7 +19,8 @@ Output folders (1:1 with data/raw_text/: <folder>/<category>/<stem>.json):
 The outputs are git-ignored: summaries reproduce document content. Each JSON holds
 the summary plus model ID, settings, prompt, date, tokens, time and word count.
 
-All models get the same prompt. Documents are listed from data/raw_text/, which
+All models get the same prompt, except the tactic variants (gemma4-12b-detailed,
+gemma4-12b-facts), which name their own prompt files in MODELS. Documents are listed from data/raw_text/, which
 is 1:1 with data/raw/.
 
     uv run python src/summarize.py gemma4-12b --limit 3
@@ -84,6 +85,23 @@ MODELS = {
     "gemma4-12b": {
         "backend": "ollama", "model": "gemma4:12b", "out": "src/experiments/summarization/gemma",
         "input": "extracted",
+        "think": True, "num_ctx": 32768, "num_predict": 16384, "seed": 42,
+    },
+    # Tactics on Gemma (#27). Same model and settings as the baseline above.
+    "gemma4-12b-detailed": {
+        # One call. The baseline prompt plus: include every amount, date and deadline, use the room.
+        "backend": "ollama", "model": "gemma4:12b",
+        "out": "src/experiments/summarization/gemma_detailed", "input": "extracted",
+        "prompt_file": "src/summarization_prompt_detailed.md",
+        "think": True, "num_ctx": 32768, "num_predict": 16384, "seed": 42,
+    },
+    "gemma4-12b-facts": {
+        # Two calls. First a list of the facts in the document, then the summary from the
+        # document plus that list.
+        "backend": "ollama", "model": "gemma4:12b",
+        "out": "src/experiments/summarization/gemma_facts", "input": "extracted",
+        "facts_prompt_file": "src/facts_prompt.md",
+        "prompt_file": "src/summarization_prompt_with_facts.md",
         "think": True, "num_ctx": 32768, "num_predict": 16384, "seed": 42,
     },
 }
@@ -244,26 +262,40 @@ class MemorySampler(threading.Thread):
         return self.peak or None
 
 
-def run_ollama(cfg: dict, prompt: str, doc: Path) -> dict:
-    # Same order as for the APIs: document first, then the instruction.
-    content = f"<dokument>\n{doc.read_text()}\n</dokument>\n\n{prompt}"
-    sampler = MemorySampler()
-    sampler.start()
-    try:
-        r = _ollama("/api/chat", {
-            "model": cfg["model"],
-            "messages": [{"role": "user", "content": content}],
-            "think": cfg["think"],
-            "stream": False,
-            "options": {"num_ctx": cfg["num_ctx"], "num_predict": cfg["num_predict"],
-                        "seed": cfg["seed"]},
-        })
-    finally:
-        peak = sampler.stop()
+def _ollama_chat(cfg: dict, content: str) -> dict:
+    r = _ollama("/api/chat", {
+        "model": cfg["model"],
+        "messages": [{"role": "user", "content": content}],
+        "think": cfg["think"],
+        "stream": False,
+        "options": {"num_ctx": cfg["num_ctx"], "num_predict": cfg["num_predict"],
+                    "seed": cfg["seed"]},
+    })
     if r.get("done_reason") != "stop":
         raise RuntimeError(f"done_reason {r.get('done_reason')}")
     if r.get("prompt_eval_count", 0) >= cfg["num_ctx"]:
         raise RuntimeError("input filled the context window (possible truncation)")
+    return r
+
+
+def run_ollama(cfg: dict, prompt: str, doc: Path) -> dict:
+    # Same order as for the APIs: document first, then the instruction.
+    document = f"<dokument>\n{doc.read_text()}\n</dokument>"
+    facts = None
+    sampler = MemorySampler()
+    sampler.start()
+    try:
+        if cfg.get("facts_prompt_file"):
+            # Step 1: list the facts. Step 2 gets the document, the list and the prompt.
+            facts_prompt = (ROOT / cfg["facts_prompt_file"]).read_text().strip()
+            facts = _ollama_chat(cfg, f"{document}\n\n{facts_prompt}")
+            content = (f"{document}\n\n<fakta>\n{facts['message']['content'].strip()}\n</fakta>"
+                       f"\n\n{prompt}")
+        else:
+            content = f"{document}\n\n{prompt}"
+        r = _ollama_chat(cfg, content)
+    finally:
+        peak = sampler.stop()
     loaded = next((m for m in _ollama("/api/ps").get("models", [])
                    if m.get("name") == cfg["model"]), {})
     return {
@@ -277,6 +309,11 @@ def run_ollama(cfg: dict, prompt: str, doc: Path) -> dict:
         "stop_reason": r.get("done_reason"),
         "ollama_total_seconds": r.get("total_duration", 0) / 1e9,
         "peak_memory_bytes": peak,
+        **({"facts": facts["message"]["content"],
+            "facts_prompt": (ROOT / cfg["facts_prompt_file"]).read_text().strip(),
+            "facts_input_tokens": facts.get("prompt_eval_count"),
+            "facts_output_tokens": facts.get("eval_count"),
+            "facts_seconds": facts.get("total_duration", 0) / 1e9} if facts else {}),
         "memory_method": "max macOS phys_footprint of the Ollama model process, sampled every 2 s",
     }
 
@@ -294,7 +331,7 @@ def main() -> None:
 
     load_env()
     cfg = MODELS[args.model]
-    prompt = PROMPT_FILE.read_text().strip()
+    prompt = (ROOT / cfg["prompt_file"] if cfg.get("prompt_file") else PROMPT_FILE).read_text().strip()
     prompt_sha = hashlib.sha256(prompt.encode()).hexdigest()[:12]
 
     docs = [p for p in sorted(TEXT.rglob("*.txt"))

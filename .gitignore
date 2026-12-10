@@ -53,3 +53,5 @@ src/experiments/summarization/gemma/
 src/experiments/summarization/evaluation/
 src/experiments/summarization/sonnet_extracted/
 src/experiments/summarization/astra_extracted/
+src/experiments/summarization/gemma_detailed/
+src/experiments/summarization/gemma_facts/
