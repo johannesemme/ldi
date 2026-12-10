@@ -11,6 +11,8 @@ Output folders (1:1 with data/raw_text/: <folder>/<category>/<stem>.json):
     gpt-6.2-astra-high  -> src/target/                         reference ("source truth")
     claude-sonnet-5-5   -> src/sonnet/                         target to beat
     gemma4-12b          -> src/experiments/summarization/gemma/  local model under test
+    claude-sonnet-5-5-extracted -> src/experiments/summarization/sonnet_extracted/
+                           control: Sonnet on the extracted text instead of the original
 
 The outputs are git-ignored: summaries reproduce document content. Each JSON holds
 the summary plus model ID, settings, prompt, date, tokens, time and word count.
@@ -61,6 +63,13 @@ MODELS = {
         # No server-side refusal fallback: a refusal is logged, never answered by another model.
         "backend": "anthropic", "model": "claude-sonnet-5-5", "out": "src/sonnet",
         "input": "original",
+        "thinking": "adaptive", "effort": "high", "max_tokens": 32000,
+    },
+    "claude-sonnet-5-5-extracted": {
+        # Control (#24): Sonnet with the same settings, but on the extracted text that the
+        # local models read. Separates extraction errors from model errors.
+        "backend": "anthropic", "model": "claude-sonnet-5-5",
+        "out": "src/experiments/summarization/sonnet_extracted", "input": "extracted",
         "thinking": "adaptive", "effort": "high", "max_tokens": 32000,
     },
     "gemma4-12b": {
@@ -142,11 +151,15 @@ def run_openai(cfg: dict, prompt: str, doc: Path) -> dict:
 def run_anthropic(cfg: dict, prompt: str, doc: Path) -> dict:
     import anthropic
     client = anthropic.Anthropic(max_retries=5)
-    media = NATIVE[doc.suffix.lower()]
-    source = {"type": "base64", "media_type": media,
-              "data": base64.b64encode(file_bytes(doc)).decode()}
-    block = {"type": "document" if media == "application/pdf" else "image", "source": source}
-    content = [block, {"type": "text", "text": prompt}]
+    if cfg["input"] == "extracted":
+        # Same text and layout as the local models get (see run_ollama).
+        content = [{"type": "text", "text": f"<dokument>\n{doc.read_text()}\n</dokument>\n\n{prompt}"}]
+    else:
+        media = NATIVE[doc.suffix.lower()]
+        source = {"type": "base64", "media_type": media,
+                  "data": base64.b64encode(file_bytes(doc)).decode()}
+        block = {"type": "document" if media == "application/pdf" else "image", "source": source}
+        content = [block, {"type": "text", "text": prompt}]
     with client.messages.stream(
         model=cfg["model"],
         max_tokens=cfg["max_tokens"],
