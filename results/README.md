@@ -9,6 +9,7 @@ One file per experiment: `NNNN-<short-name>.md`, numbered in the order they were
 | # | Experiment | Date | Headline |
 |---|---|---|---|
 | [0001](0001-summarisation-baseline.md) | Summarisation baseline: Gemma 4 12B vs Claude Sonnet 5.5 | 2026-12-10 | Gemma scores 6.3/10, Sonnet 8.8/10; Gemma mostly leaves facts out |
+| [0002](0002-extracted-text-controls.md) | Sonnet and Astra on the extracted text | 2026-12-10 | Extraction costs about 0.6 points; about 1.9 of Gemma's 2.5-point gap is the model itself |
 
 ## Template
 
