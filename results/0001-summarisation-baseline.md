@@ -86,4 +86,4 @@ What the judge's reasons mention: the number of documents per model, counted by 
 | **Ensembling** | Merge several summaries (from several samples or models) so fewer facts are dropped | Medium |
 | **Another model** (#9) | Larger or other local models, e.g. Qwen | Medium |
 | **Chunking** | Length doesn't explain the gap (finding 3); try it only on the longest third | Low |
-| **Translation** (da → en → summary → da) | The judge doesn't point at language problems | Low |
+| **Translation** (da → en → summary → da) | Hypothesis: Gemma reads and extracts facts more reliably from English text. The baseline can't confirm or reject this. Test first with a strong translator, to see the upper bound. | Medium |
