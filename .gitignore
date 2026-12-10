@@ -50,3 +50,4 @@ src/experiments/*/outputs/
 src/target/
 src/sonnet/
 src/experiments/summarization/gemma/
+src/experiments/summarization/evaluation/
