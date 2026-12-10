@@ -8,3 +8,11 @@ dependencies = [
     "anthropic>=2.18.0",
     "openai>=3.66.0",
 ]
+
+[dependency-groups]
+dev = [
+    "jupyter>=1.1.1",
+    "matplotlib>=3.11.2",
+    "nbstripout>=0.9.2",
+    "pandas>=3.1.2",
+]
