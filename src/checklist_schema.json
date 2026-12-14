@@ -1,0 +1,252 @@
+{
+  "type": "object",
+  "properties": {
+    "dokument": {
+      "type": "object",
+      "properties": {
+        "hvad": {
+          "type": "string"
+        },
+        "afsender": {
+          "type": "string"
+        },
+        "modtager": {
+          "type": "string"
+        },
+        "dato": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "konkret",
+            "information",
+            "eksempel",
+            "skabelon",
+            "andet"
+          ]
+        }
+      },
+      "required": [
+        "hvad",
+        "afsender",
+        "modtager",
+        "dato",
+        "status"
+      ],
+      "additionalProperties": false
+    },
+    "handlinger": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "hvad": {
+            "type": "string"
+          },
+          "frist": {
+            "type": "string"
+          },
+          "betingelse": {
+            "type": "string"
+          },
+          "hvordan": {
+            "type": "string"
+          },
+          "vigtighed": {
+            "type": "string",
+            "enum": [
+              "afgørende",
+              "supplerende"
+            ]
+          }
+        },
+        "required": [
+          "hvad",
+          "frist",
+          "betingelse",
+          "hvordan",
+          "vigtighed"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "muligheder": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "hvad": {
+            "type": "string"
+          },
+          "frist": {
+            "type": "string"
+          },
+          "betingelse": {
+            "type": "string"
+          },
+          "vigtighed": {
+            "type": "string",
+            "enum": [
+              "afgørende",
+              "supplerende"
+            ]
+          }
+        },
+        "required": [
+          "hvad",
+          "frist",
+          "betingelse",
+          "vigtighed"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "beloeb": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "hvad": {
+            "type": "string"
+          },
+          "beloeb": {
+            "type": "string"
+          },
+          "forfald_eller_periode": {
+            "type": "string"
+          },
+          "vigtighed": {
+            "type": "string",
+            "enum": [
+              "afgørende",
+              "supplerende"
+            ]
+          }
+        },
+        "required": [
+          "hvad",
+          "beloeb",
+          "forfald_eller_periode",
+          "vigtighed"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "datoer": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "hvad": {
+            "type": "string"
+          },
+          "dato": {
+            "type": "string"
+          },
+          "vigtighed": {
+            "type": "string",
+            "enum": [
+              "afgørende",
+              "supplerende"
+            ]
+          }
+        },
+        "required": [
+          "hvad",
+          "dato",
+          "vigtighed"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "konsekvenser": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "hvis": {
+            "type": "string"
+          },
+          "saa": {
+            "type": "string"
+          },
+          "vigtighed": {
+            "type": "string",
+            "enum": [
+              "afgørende",
+              "supplerende"
+            ]
+          }
+        },
+        "required": [
+          "hvis",
+          "saa",
+          "vigtighed"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "kontakt": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "hvem": {
+            "type": "string"
+          },
+          "hvordan": {
+            "type": "string"
+          },
+          "vigtighed": {
+            "type": "string",
+            "enum": [
+              "afgørende",
+              "supplerende"
+            ]
+          }
+        },
+        "required": [
+          "hvem",
+          "hvordan",
+          "vigtighed"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "andet": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "oplysning": {
+            "type": "string"
+          },
+          "vigtighed": {
+            "type": "string",
+            "enum": [
+              "afgørende",
+              "supplerende"
+            ]
+          }
+        },
+        "required": [
+          "oplysning",
+          "vigtighed"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "dokument",
+    "handlinger",
+    "muligheder",
+    "beloeb",
+    "datoer",
+    "konsekvenser",
+    "kontakt",
+    "andet"
+  ],
+  "additionalProperties": false
+}
