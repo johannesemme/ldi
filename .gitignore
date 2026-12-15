@@ -53,3 +53,6 @@ src/experiments/summarization/gemma/
 src/experiments/summarization/evaluation/
 src/experiments/summarization/sonnet_extracted/
 src/experiments/summarization/astra_extracted/
+
+# Filled-in checklist forms reproduce document content (incl. private documents)
+src/ground_truth/
